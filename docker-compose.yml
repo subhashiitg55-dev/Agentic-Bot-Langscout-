@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  # LangScout Services
+  langscout-ui:
+    image: ghcr.io/capgeminiinventuk/langscout-ui:latest@sha256:ae0a0fc967b2b2205f571a21c0b17ace1fce0868215d04bb4535a51d31387966
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./langscout/packages/ui/.env.docker
+    depends_on:
+      - langscout-api
+    networks:
+      - langscout-network
+
+  langscout-ingest:
+    image: ghcr.io/capgeminiinventuk/langscout-ingest:latest@sha256:5731473020a1ffb410d32dddcb8afb0878802c440ea43097eb99946a53de025e
+    ports:
+      - "1984:1984"
+    env_file:
+      - ./langscout/packages/ingest/.env.docker
+    depends_on:
+      - langscout-mongodb
+    networks:
+      - langscout-network
+
+  langscout-api:
+    image: ghcr.io/capgeminiinventuk/langscout-api:latest@sha256:dc0b17161eb7714c9f971de6f9b48f95678dcc48af5ca702e32e210e3006ea52
+    ports:
+      - "1994:1994"
+    env_file:
+      - ./langscout/packages/api/.env.docker
+    depends_on:
+      - langscout-mongodb
+    networks:
+      - langscout-network
+
+  langscout-mongodb:
+    image: mongo:latest@sha256:98028cf281bb5d49ace5e1ddbd4509e8f1382fe80ef1cf101eeefdc106d76cd4
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    command: mongod --bind_ip_all
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - langscout-network
+
+  # Your LangGraph Application
+  bot-langscout:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    ports:
+      - "9000:8501"
+    environment:
+      - LANGSCOUT_ENDPOINT=http://langscout-ingest:1984
+      - LANGSCOUT_PROJECT=bot-langscout-production
+      - ENABLE_LANGSCOUT_TRACING=true
+      - LANGCHAIN_TRACING_V2=true
+      - LANGCHAIN_ENDPOINT=http://langscout-ingest:1984
+      - LANGCHAIN_PROJECT=bot-langscout-production
+    env_file:
+      - .env
+    depends_on:
+      - langscout-ingest
+    networks:
+      - langscout-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  langscout-network:
+    driver: bridge
